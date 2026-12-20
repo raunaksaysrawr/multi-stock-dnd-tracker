@@ -1,0 +1,87 @@
+
+name: Multi-Stock DnD Tracker
+
+on:
+  workflow_dispatch:
+
+  schedule:
+    - cron: "30 1 * * *"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: multi-stock-dnd-tracker
+  cancel-in-progress: false
+
+jobs:
+  run-tracker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download previous checkpoint
+        uses: dawidd6/action-download-artifact@v9
+        continue-on-error: true
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: multi_stock_tracker.yml
+          branch: main
+          name: multi-stock-checkpoint
+          path: .
+          search_artifacts: true
+          check_artifacts: true
+          if_no_artifact_found: warn
+
+      - name: Download previous workbook
+        uses: dawidd6/action-download-artifact@v9
+        continue-on-error: true
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: multi_stock_tracker.yml
+          branch: main
+          name: multi-stock-data
+          path: .
+          search_artifacts: true
+          check_artifacts: true
+          if_no_artifact_found: warn
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Run tracker
+        env:
+          GURUKUL_USERNAME: ${{ secrets.GURUKUL_USERNAME }}
+          GURUKUL_PASSWORD: ${{ secrets.GURUKUL_PASSWORD }}
+        run: python main.py
+
+      - name: Upload checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: multi-stock-checkpoint
+          path: multi_stock_checkpoint.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload Excel workbook
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: multi-stock-data
+          path: multi_stock_data.xlsx
+          if-no-files-found: warn
+          retention-days: 30
